@@ -135,47 +135,37 @@
   </div>
 </div>
 
-<!-- Firebase SDK v9 (CDN ESM) -->
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
-import { getDatabase, ref, onValue, set, remove, update } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+import { getDatabase, ref, onValue, set, remove, update, push } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
 
 const firebaseConfig = {
-
-  apiKey: "AIzaSyD9i7_6r0N2Q4NTbSbJ9AAawXYiTUaFHFc",
-
+  apiKey: "AIzaSyD9i7_6rON2Q4NTbSbJ9AAawXYiTUaFHfc",
   authDomain: "santa-f3379.firebaseapp.com",
-
   databaseURL: "https://santa-f3379-default-rtdb.firebaseio.com",
-
   projectId: "santa-f3379",
-
   storageBucket: "santa-f3379.firebasestorage.app",
-
   messagingSenderId: "298795794023",
-
   appId: "1:298795794023:web:c3f39952f3cf3510c65ec2",
-
   measurementId: "G-NRW7LJQH42"
-
-}
+};
 
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
 
-// Пути в базе
 const PARTICIPANTS_PATH = 'santa/participants';
 const GAME_PATH = 'santa/game';
 
-// Локальное состояние (только для отображения)
 let participants = [];
 let gameState = null;
-let currentViewKey = null; // ключ текущего просмотра (какой участник смотрит)
+let currentViewKey = null;
 
 const $ = id => document.getElementById(id);
 const inpName = $('inpName'), inpWish = $('inpWish');
 const statusEl = $('status'), cntNow = $('cntNow');
 const regForm = $('regForm'), playerView = $('playerView'), playerResult = $('playerResult');
+
+const DEVICE_KEY = 'santa_device_registered';
 
 function setStatus(el, text, type) {
   el.textContent = text;
@@ -185,7 +175,6 @@ function escapeHtml(s) {
   return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
-/* ==================== СНЕЖИНКИ ==================== */
 (function makeSnow() {
   const container = $('snow');
   const flakes = ['❄','❅','❆','•','✻','✼'];
@@ -202,25 +191,21 @@ function escapeHtml(s) {
   }
 })();
 
-/* ==================== СИНХРОНИЗАЦИЯ С FIREBASE ==================== */
-// Слушаем участников
 onValue(ref(db, PARTICIPANTS_PATH), (snapshot) => {
   const val = snapshot.val() || {};
   participants = Object.entries(val).map(([key, v]) => ({ key, ...v }));
   render();
 });
 
-// Слушаем состояние игры
 onValue(ref(db, GAME_PATH), (snapshot) => {
   gameState = snapshot.val() || null;
   render();
 });
 
-/* ==================== РЕНДЕР ==================== */
 function render() {
   cntNow.textContent = participants.length;
+  const savedDeviceId = localStorage.getItem(DEVICE_KEY);
 
-  // Если игра идёт и у нас есть сохранённый просмотр — показываем результат
   if (gameState && gameState.active && currentViewKey) {
     const me = participants.find(p => p.key === currentViewKey);
     if (me && gameState.pairs && gameState.pairs[me.key]) {
@@ -234,24 +219,47 @@ function render() {
           <div class="to">🎁 ${escapeHtml(target.name)}</div>
           <div class="wish-text">Пожелание: ${escapeHtml(target.wish) || 'не указано'}</div>
         `;
-      } else {
-        regForm.style.display = 'block';
-        playerView.style.display = 'none';
+        return;
       }
+    }
+  }
+
+  regForm.style.display = 'block';
+  playerView.style.display = 'none';
+
+  if (savedDeviceId) {
+    const myData = participants.find(p => p.key === savedDeviceId);
+    if (myData) {
+      inpName.disabled = true;
+      inpWish.disabled = true;
+      $('btnRegister').disabled = true;
+      $('btnRegister').textContent = 'Вы уже зарегистрированы';
+      setStatus(statusEl, `Это устройство уже зарегистрировано как "${myData.name}". Ожидайте начала игры.`, 'ok');
     } else {
-      regForm.style.display = 'block';
-      playerView.style.display = 'none';
+      localStorage.removeItem(DEVICE_KEY);
+      currentViewKey = null;
+      inpName.disabled = false;
+      inpWish.disabled = false;
+      $('btnRegister').disabled = false;
+      $('btnRegister').textContent = 'Зарегистрироваться';
+      setStatus(statusEl, '', '');
     }
   } else {
-    regForm.style.display = 'block';
-    playerView.style.display = 'none';
+    inpName.disabled = false;
+    inpWish.disabled = false;
+    $('btnRegister').disabled = false;
+    $('btnRegister').textContent = 'Зарегистрироваться';
   }
 
   renderAdmin();
 }
 
-/* ==================== РЕГИСТРАЦИЯ ==================== */
 $('btnRegister').addEventListener('click', async () => {
+  if (localStorage.getItem(DEVICE_KEY)) {
+    setStatus(statusEl, 'С этого устройства уже есть регистрация', 'err');
+    return;
+  }
+
   const name = inpName.value.trim();
   const wish = inpWish.value.trim();
 
@@ -264,21 +272,19 @@ $('btnRegister').addEventListener('click', async () => {
   }
 
   try {
-    // Используем push для генерации уникального ключа — несколько устройств могут добавлять одновременно без конфликтов [citation:10]
-    const { push } = await import("https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js");
     const newRef = push(ref(db, PARTICIPANTS_PATH));
     await set(newRef, { name, wish });
+    localStorage.setItem(DEVICE_KEY, newRef.key);
     inpName.value = '';
     inpWish.value = '';
     setStatus(statusEl, `Готово! ${name} зарегистрирован(а) 🎉`, 'ok');
-    // Запоминаем ключ этого устройства, чтобы показать результат после старта
     currentViewKey = newRef.key;
+    render();
   } catch (e) {
     setStatus(statusEl, 'Ошибка: ' + e.message, 'err');
   }
 });
 
-/* ==================== ВХОД В НАСТРОЙКИ ==================== */
 $('btnAdmin').addEventListener('click', () => {
   if (gameState && gameState.active) {
     openAdmin();
@@ -312,7 +318,6 @@ document.querySelectorAll('.modal-bg').forEach(bg => {
   bg.addEventListener('click', e => { if (e.target === bg) bg.classList.remove('active'); });
 });
 
-/* ==================== АДМИН-ПАНЕЛЬ ==================== */
 function renderAdmin() {
   const list = $('adminList');
   if (participants.length === 0) {
@@ -331,7 +336,10 @@ function renderAdmin() {
       btn.addEventListener('click', async () => {
         const key = btn.getAttribute('data-key');
         await remove(ref(db, PARTICIPANTS_PATH + '/' + key));
-        // Если игра была — сбрасываем
+        if (localStorage.getItem(DEVICE_KEY) === key) {
+          localStorage.removeItem(DEVICE_KEY);
+          currentViewKey = null;
+        }
         if (gameState && gameState.active) {
           await update(ref(db, GAME_PATH), { active: false, pairs: null });
         }
@@ -357,7 +365,6 @@ function renderAdmin() {
   }
 }
 
-/* ==================== ДОБАВИТЬ БОТА ==================== */
 $('btnAddBot').addEventListener('click', async () => {
   const name = $('inpBotName').value.trim();
   const wish = $('inpBotWish').value.trim();
@@ -370,7 +377,6 @@ $('btnAddBot').addEventListener('click', async () => {
     alert('Игра уже идёт');
     return;
   }
-  const { push } = await import("https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js");
   const newRef = push(ref(db, PARTICIPANTS_PATH));
   await set(newRef, { name, wish, isBot: true });
   $('inpBotName').value = '';
@@ -378,18 +384,15 @@ $('btnAddBot').addEventListener('click', async () => {
   renderAdmin();
 });
 
-/* ==================== СТАРТ / КОНЕЦ ИГРЫ ==================== */
 $('btnStartGame').addEventListener('click', async () => {
   if (participants.length < 2) return;
 
-  // Перемешиваем участников
   const shuffled = [...participants];
   for (let i = shuffled.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
 
-  // Строим пары: каждый дарит следующему по кругу (последний — первому)
   const pairs = {};
   for (let i = 0; i < shuffled.length; i++) {
     const giver = shuffled[i];
@@ -397,11 +400,7 @@ $('btnStartGame').addEventListener('click', async () => {
     pairs[giver.key] = receiver.key;
   }
 
-  await update(ref(db, GAME_PATH), {
-    active: true,
-    pairs: pairs
-  });
-
+  await update(ref(db, GAME_PATH), { active: true, pairs: pairs });
   $('adminModal').classList.remove('active');
   setStatus(statusEl, 'Игра начата! 🎲', 'ok');
 });
@@ -413,6 +412,7 @@ $('btnEndGame').addEventListener('click', async () => {
   renderAdmin();
   setStatus(statusEl, 'Игра завершена.', 'ok');
 });
+
 </script>
 </body>
 </html>
