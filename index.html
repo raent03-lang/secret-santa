@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🎄 Тайный Санта</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+  body {
+    min-height: 100vh;
+    background: linear-gradient(180deg, #0b3d1e 0%, #1e6b34 50%, #2e8b57 100%);
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; position: relative; padding: 20px;
+  }
+  .snowflake {
+    position: fixed; top: -10px; color: white; font-size: 1em;
+    opacity: 0.8; pointer-events: none; animation: fall linear infinite;
+    user-select: none; z-index: 1;
+  }
+  @keyframes fall { to { transform: translateY(105vh) rotate(360deg); } }
+  .card {
+    position: relative; z-index: 10; background: rgba(255,255,255,0.97);
+    width: 100%; max-width: 420px; border-radius: 16px; padding: 28px 24px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+  }
+  h1 { font-size: 1.5em; color: #1e6b34; text-align: center; margin-bottom: 20px; }
+  h1 span { font-size: 1.1em; }
+  label { display: block; font-size: 0.85em; color: #444; margin-bottom: 4px; font-weight: 600; }
+  input, textarea {
+    width: 100%; padding: 10px 12px; border: 1.5px solid #ddd; border-radius: 8px;
+    font-size: 0.95em; outline: none; transition: border 0.2s; font-family: inherit;
+    margin-bottom: 14px; background: #fafafa;
+  }
+  input:focus, textarea:focus { border-color: #2e8b57; background: white; }
+  textarea { resize: vertical; min-height: 60px; }
+  button { cursor: pointer; border: none; border-radius: 8px; font-size: 0.95em; font-weight: 600; padding: 11px 16px; transition: all 0.2s; font-family: inherit; }
+  .btn-main { width: 100%; background: #2e8b57; color: white; margin-top: 4px; }
+  .btn-main:hover { background: #1e6b34; }
+  .btn-main:disabled { background: #aaa; cursor: not-allowed; }
+  .footer { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; padding-top: 14px; border-top: 1px solid #eee; }
+  .counter { font-size: 0.85em; color: #666; }
+  .counter b { color: #1e6b34; }
+  .gear {
+    background: transparent; padding: 6px; border-radius: 50%;
+    font-size: 1.5em; line-height: 1; display: flex; align-items: center;
+    justify-content: center; width: 40px; height: 40px; color: #2e8b57;
+    transition: transform 0.4s ease, background 0.2s;
+  }
+  .gear:hover { background: #eafaf1; transform: rotate(90deg); }
+  .status { margin-top: 12px; font-size: 0.85em; text-align: center; min-height: 18px; }
+  .status.ok { color: #1e6b34; }
+  .status.err { color: #c0392b; }
+  .modal-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 100; align-items: center; justify-content: center; padding: 20px; }
+  .modal-bg.active { display: flex; }
+  .modal { background: white; border-radius: 14px; padding: 24px; width: 100%; max-width: 380px; max-height: 85vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
+  .modal h2 { font-size: 1.15em; color: #1e6b34; margin-bottom: 16px; text-align: center; }
+  .modal-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #eee; font-size: 0.9em; }
+  .modal-row:last-of-type { border-bottom: none; }
+  .modal-row .name { font-weight: 600; color: #333; }
+  .modal-row .wish { color: #888; font-size: 0.85em; }
+  .del-btn { background: #fdecea; color: #c0392b; padding: 4px 10px; font-size: 0.8em; border-radius: 6px; }
+  .del-btn:hover { background: #c0392b; color: white; }
+  .modal-actions { display: flex; gap: 10px; margin-top: 16px; }
+  .modal-actions button { flex: 1; }
+  .btn-danger { background: #c0392b; color: white; }
+  .btn-danger:hover { background: #96281b; }
+  .btn-green { background: #2e8b57; color: white; }
+  .btn-green:hover { background: #1e6b34; }
+  .close-x { float: right; background: none; font-size: 1.2em; color: #999; padding: 0 4px; }
+  .close-x:hover { color: #333; }
+  .result-box { background: #eafaf1; border-left: 4px solid #2e8b57; padding: 16px 18px; border-radius: 8px; font-size: 0.95em; }
+  .result-box .to { font-weight: 700; color: #1e6b34; font-size: 1.05em; }
+  .result-box .wish-text { color: #555; margin-top: 6px; font-style: italic; }
+  .empty-note { text-align: center; color: #999; font-size: 0.85em; padding: 12px 0; }
+  .hint { font-size: 0.75em; color: #999; text-align: center; margin-top: 6px; }
+</style>
+</head>
+<body>
+
+<div id="snow"></div>
+
+<div class="card">
+  <h1><span>🎄</span> Тайный Санта</h1>
+
+  <div id="regForm">
+    <label>Фамилия и имя</label>
+    <input type="text" id="inpName" placeholder="Иванов Иван" maxlength="60">
+    <label>Пожелание (что хотите в подарок)</label>
+    <textarea id="inpWish" placeholder="Например: книгу, кружку, сладости..." maxlength="200"></textarea>
+    <button class="btn-main" id="btnRegister">Зарегистрироваться</button>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div id="playerView" style="display:none;">
+    <div class="result-box" id="playerResult"></div>
+  </div>
+
+  <div class="footer">
+    <div class="counter">Зарегистрировано: <b><span id="cntNow">0</span></b></div>
+    <button class="gear" id="btnAdmin" title="Настройки">⚙️</button>
+  </div>
+</div>
+
+<!-- Модалка пароля -->
+<div class="modal-bg" id="pwdModal">
+  <div class="modal">
+    <button class="close-x" data-close="pwdModal">✕</button>
+    <h2>🔒 Настройки</h2>
+    <label>Пароль</label>
+    <input type="password" id="inpPwd" placeholder="Введите пароль">
+    <div class="status" id="pwdStatus"></div>
+    <div class="modal-actions">
+      <button class="btn-green" id="btnPwdOk">Войти</button>
+    </div>
+  </div>
+</div>
+
+<!-- Админ-панель -->
+<div class="modal-bg" id="adminModal">
+  <div class="modal">
+    <button class="close-x" data-close="adminModal">✕</button>
+    <h2>⚙️ Настройки</h2>
+    <div id="adminList"></div>
+
+    <label style="margin-top:16px;">Добавить участника (бота)</label>
+    <input type="text" id="inpBotName" placeholder="Имя бота" maxlength="60" style="margin-bottom:6px;">
+    <input type="text" id="inpBotWish" placeholder="Пожелание (необязательно)" maxlength="200" style="margin-bottom:8px;">
+    <button class="btn-green" id="btnAddBot" style="width:100%;">Добавить</button>
+
+    <div class="modal-actions">
+      <button class="btn-green" id="btnStartGame">Начать игру</button>
+      <button class="btn-danger" id="btnEndGame" style="display:none;">Закончить игру</button>
+    </div>
+    <div class="hint" id="adminHint"></div>
+  </div>
+</div>
+
+<!-- Firebase SDK v9 (CDN ESM) -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
+import { getDatabase, ref, onValue, set, remove, update } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+
+const firebaseConfig = {
+
+  apiKey: "AIzaSyD9i7_6r0N2Q4NTbSbJ9AAawXYiTUaFHFc",
+
+  authDomain: "santa-f3379.firebaseapp.com",
+
+  databaseURL: "https://santa-f3379-default-rtdb.firebaseio.com",
+
+  projectId: "santa-f3379",
+
+  storageBucket: "santa-f3379.firebasestorage.app",
+
+  messagingSenderId: "298795794023",
+
+  appId: "1:298795794023:web:c3f39952f3cf3510c65ec2",
+
+  measurementId: "G-NRW7LJQH42"
+
+}
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+// Пути в базе
+const PARTICIPANTS_PATH = 'santa/participants';
+const GAME_PATH = 'santa/game';
+
+// Локальное состояние (только для отображения)
+let participants = [];
+let gameState = null;
+let currentViewKey = null; // ключ текущего просмотра (какой участник смотрит)
+
+const $ = id => document.getElementById(id);
+const inpName = $('inpName'), inpWish = $('inpWish');
+const statusEl = $('status'), cntNow = $('cntNow');
+const regForm = $('regForm'), playerView = $('playerView'), playerResult = $('playerResult');
+
+function setStatus(el, text, type) {
+  el.textContent = text;
+  el.className = 'status ' + (type || '');
+}
+function escapeHtml(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+/* ==================== СНЕЖИНКИ ==================== */
+(function makeSnow() {
+  const container = $('snow');
+  const flakes = ['❄','❅','❆','•','✻','✼'];
+  for (let i = 0; i < 50; i++) {
+    const f = document.createElement('div');
+    f.className = 'snowflake';
+    f.textContent = flakes[Math.floor(Math.random()*flakes.length)];
+    f.style.left = Math.random()*100 + 'vw';
+    f.style.fontSize = (Math.random()*14+8) + 'px';
+    f.style.animationDuration = (Math.random()*8+6) + 's';
+    f.style.animationDelay = (Math.random()*10) + 's';
+    f.style.opacity = (Math.random()*0.5+0.4);
+    container.appendChild(f);
+  }
+})();
+
+/* ==================== СИНХРОНИЗАЦИЯ С FIREBASE ==================== */
+// Слушаем участников
+onValue(ref(db, PARTICIPANTS_PATH), (snapshot) => {
+  const val = snapshot.val() || {};
+  participants = Object.entries(val).map(([key, v]) => ({ key, ...v }));
+  render();
+});
+
+// Слушаем состояние игры
+onValue(ref(db, GAME_PATH), (snapshot) => {
+  gameState = snapshot.val() || null;
+  render();
+});
+
+/* ==================== РЕНДЕР ==================== */
+function render() {
+  cntNow.textContent = participants.length;
+
+  // Если игра идёт и у нас есть сохранённый просмотр — показываем результат
+  if (gameState && gameState.active && currentViewKey) {
+    const me = participants.find(p => p.key === currentViewKey);
+    if (me && gameState.pairs && gameState.pairs[me.key]) {
+      const targetKey = gameState.pairs[me.key];
+      const target = participants.find(p => p.key === targetKey);
+      if (target) {
+        regForm.style.display = 'none';
+        playerView.style.display = 'block';
+        playerResult.innerHTML = `
+          <div style="font-size:0.85em;color:#888;margin-bottom:6px;">Вы — Тайный Санта для:</div>
+          <div class="to">🎁 ${escapeHtml(target.name)}</div>
+          <div class="wish-text">Пожелание: ${escapeHtml(target.wish) || 'не указано'}</div>
+        `;
+      } else {
+        regForm.style.display = 'block';
+        playerView.style.display = 'none';
+      }
+    } else {
+      regForm.style.display = 'block';
+      playerView.style.display = 'none';
+    }
+  } else {
+    regForm.style.display = 'block';
+    playerView.style.display = 'none';
+  }
+
+  renderAdmin();
+}
+
+/* ==================== РЕГИСТРАЦИЯ ==================== */
+$('btnRegister').addEventListener('click', async () => {
+  const name = inpName.value.trim();
+  const wish = inpWish.value.trim();
+
+  if (!name) { setStatus(statusEl, 'Введите имя', 'err'); return; }
+  if (participants.some(p => p.name.toLowerCase() === name.toLowerCase())) {
+    setStatus(statusEl, 'Такой участник уже есть', 'err'); return;
+  }
+  if (gameState && gameState.active) {
+    setStatus(statusEl, 'Игра уже идёт', 'err'); return;
+  }
+
+  try {
+    // Используем push для генерации уникального ключа — несколько устройств могут добавлять одновременно без конфликтов [citation:10]
+    const { push } = await import("https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js");
+    const newRef = push(ref(db, PARTICIPANTS_PATH));
+    await set(newRef, { name, wish });
+    inpName.value = '';
+    inpWish.value = '';
+    setStatus(statusEl, `Готово! ${name} зарегистрирован(а) 🎉`, 'ok');
+    // Запоминаем ключ этого устройства, чтобы показать результат после старта
+    currentViewKey = newRef.key;
+  } catch (e) {
+    setStatus(statusEl, 'Ошибка: ' + e.message, 'err');
+  }
+});
+
+/* ==================== ВХОД В НАСТРОЙКИ ==================== */
+$('btnAdmin').addEventListener('click', () => {
+  if (gameState && gameState.active) {
+    openAdmin();
+  } else {
+    $('pwdModal').classList.add('active');
+    $('inpPwd').value = '';
+    setStatus($('pwdStatus'), '', '');
+    setTimeout(() => $('inpPwd').focus(), 100);
+  }
+});
+
+$('btnPwdOk').addEventListener('click', () => {
+  if ($('inpPwd').value === '12345') {
+    $('pwdModal').classList.remove('active');
+    openAdmin();
+  } else {
+    setStatus($('pwdStatus'), 'Неверный пароль', 'err');
+  }
+});
+$('inpPwd').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnPwdOk').click(); });
+
+function openAdmin() {
+  $('adminModal').classList.add('active');
+  renderAdmin();
+}
+
+document.querySelectorAll('[data-close]').forEach(btn => {
+  btn.addEventListener('click', () => $(btn.getAttribute('data-close')).classList.remove('active'));
+});
+document.querySelectorAll('.modal-bg').forEach(bg => {
+  bg.addEventListener('click', e => { if (e.target === bg) bg.classList.remove('active'); });
+});
+
+/* ==================== АДМИН-ПАНЕЛЬ ==================== */
+function renderAdmin() {
+  const list = $('adminList');
+  if (participants.length === 0) {
+    list.innerHTML = '<div class="empty-note">Пока нет участников</div>';
+  } else {
+    list.innerHTML = participants.map(p => `
+      <div class="modal-row">
+        <div>
+          <div class="name">${escapeHtml(p.name)}</div>
+          <div class="wish">${escapeHtml(p.wish) || 'без пожелания'}</div>
+        </div>
+        <button class="del-btn" data-key="${p.key}">Удалить</button>
+      </div>
+    `).join('');
+    list.querySelectorAll('[data-key]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const key = btn.getAttribute('data-key');
+        await remove(ref(db, PARTICIPANTS_PATH + '/' + key));
+        // Если игра была — сбрасываем
+        if (gameState && gameState.active) {
+          await update(ref(db, GAME_PATH), { active: false, pairs: null });
+        }
+        render();
+        renderAdmin();
+      });
+    });
+  }
+
+  const btnStart = $('btnStartGame');
+  const btnEnd = $('btnEndGame');
+  const hint = $('adminHint');
+
+  if (gameState && gameState.active) {
+    btnStart.style.display = 'none';
+    btnEnd.style.display = 'block';
+    hint.textContent = 'Игра идёт.';
+  } else {
+    btnStart.style.display = 'block';
+    btnEnd.style.display = 'none';
+    btnStart.disabled = participants.length < 2;
+    hint.textContent = participants.length < 2 ? 'Нужно хотя бы 2 участника.' : `Участников: ${participants.length}. Можно начинать.`;
+  }
+}
+
+/* ==================== ДОБАВИТЬ БОТА ==================== */
+$('btnAddBot').addEventListener('click', async () => {
+  const name = $('inpBotName').value.trim();
+  const wish = $('inpBotWish').value.trim();
+  if (!name) return;
+  if (participants.some(p => p.name.toLowerCase() === name.toLowerCase())) {
+    alert('Такое имя уже есть');
+    return;
+  }
+  if (gameState && gameState.active) {
+    alert('Игра уже идёт');
+    return;
+  }
+  const { push } = await import("https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js");
+  const newRef = push(ref(db, PARTICIPANTS_PATH));
+  await set(newRef, { name, wish, isBot: true });
+  $('inpBotName').value = '';
+  $('inpBotWish').value = '';
+  renderAdmin();
+});
+
+/* ==================== СТАРТ / КОНЕЦ ИГРЫ ==================== */
+$('btnStartGame').addEventListener('click', async () => {
+  if (participants.length < 2) return;
+
+  // Перемешиваем участников
+  const shuffled = [...participants];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+
+  // Строим пары: каждый дарит следующему по кругу (последний — первому)
+  const pairs = {};
+  for (let i = 0; i < shuffled.length; i++) {
+    const giver = shuffled[i];
+    const receiver = shuffled[(i + 1) % shuffled.length];
+    pairs[giver.key] = receiver.key;
+  }
+
+  await update(ref(db, GAME_PATH), {
+    active: true,
+    pairs: pairs
+  });
+
+  $('adminModal').classList.remove('active');
+  setStatus(statusEl, 'Игра начата! 🎲', 'ok');
+});
+
+$('btnEndGame').addEventListener('click', async () => {
+  await update(ref(db, GAME_PATH), { active: false, pairs: null });
+  currentViewKey = null;
+  render();
+  renderAdmin();
+  setStatus(statusEl, 'Игра завершена.', 'ok');
+});
+</script>
+</body>
+</html>
